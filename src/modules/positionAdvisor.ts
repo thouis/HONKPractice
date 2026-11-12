@@ -74,6 +74,15 @@ export function runDP(chords: number[][], instrument: InstrumentDef): number[] {
   const n = lowest.length
   if (n === 0) return []
 
+  // Out-of-range notes would break the chain; DP over the playable steps only.
+  const playable = lowest.flatMap((m, i) => validFingerings(m, instrument).length ? [i] : [])
+  if (playable.length < n) {
+    const sub = runDP(playable.map(i => chords[i]), instrument)
+    const out: number[] = new Array(n).fill(0)
+    playable.forEach((i, k) => { out[i] = sub[k] })
+    return out
+  }
+
   let maxPos = 0
   for (const entries of Object.values(instrument.fingerings)) {
     for (const e of entries) { if (e.pos > maxPos) maxPos = e.pos }
@@ -308,8 +317,9 @@ export function computeAndRenderHints(
 
   // With only one instrument in the score, there's nothing to split by name —
   // always use the dropdown-selected instrument, regardless of part/instrument naming.
-  const instrumentCount: number = (osmd as any).Sheet?.Instruments?.length ?? 1
-  if (voiceMode === 'all' && instrumentCount > 1) {
+  const instruments: any[] = (osmd as any).Sheet?.Instruments ?? []
+  const namedBrass = instruments.some(i => /trombon|trumpet/i.test(stripDiacritics(i.Name ?? '')))
+  if (voiceMode === 'all' && instruments.length > 1 && namedBrass) {
     renderAllPartsHints(osmd, container, mode)
     return
   }
